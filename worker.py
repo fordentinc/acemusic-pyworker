@@ -26,6 +26,6 @@ Worker(WorkerConfig(
     )],
     log_action_config=LogActionConfig(
         on_load=["ACEMUSIC ADAPTER READY"],
-        on_error=["Traceback (most recent call last):"],
+        on_error=["ACEMUSIC ADAPTER FATAL"],  # not "Traceback": a client dropping a reply (BrokenPipe) printed one and Vast destroyed the worker
     ),
 )).run()
