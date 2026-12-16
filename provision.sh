@@ -13,6 +13,29 @@ mkdir -p /workspace "$(dirname "$LOG")"
 exec >> /workspace/provision.log 2>&1
 echo "=== provision start $(date -u +%FT%TZ)"
 
+# Fast path: unpack the prebuilt bundle (venv + uv Python + models) from the private HF repo.
+# HF_READ_TOKEN is a READ-ONLY token scoped to that one repo (template env); never a write token.
+BUNDLE_REPO=${BUNDLE_REPO:-Fordentinc/fordmusic-worker}
+if [ ! -f $D/.installed ] && [ -n "${HF_READ_TOKEN:-}" ]; then
+  echo "=== bundle download start $(date -u +%FT%TZ)"
+  H=$(mktemp); printf 'Authorization: Bearer %s' "$HF_READ_TOKEN" > $H
+  BASE=https://huggingface.co/$BUNDLE_REPO/resolve/main
+  command -v zstd >/dev/null || { apt-get install -y -qq zstd >/dev/null 2>&1 || true; }
+  # software/parts.txt lists the zstd tar parts (venv + engine + uv Python, unpacked at /);
+  # models.txt lists the model files, fetched into $D/models in parallel.
+  if curl -fsSL -H @$H "$BASE/software/parts.txt" -o /workspace/parts.txt \
+     && curl -fsSL -H @$H "$BASE/models.txt" -o /workspace/models.txt \
+     && { for f in $(cat /workspace/parts.txt); do curl -fsSL --retry 3 -H @$H "$BASE/software/$f" || exit 1; done \
+          | zstd -dc | tar -xf - -C / ; } \
+     && mkdir -p $D/models \
+     && xargs -P 8 -I{} sh -c 'mkdir -p "$(dirname "'$D'/models/{}")" && curl -fsSL --retry 3 -H @'$H' -o "'$D'/models/{}" "'$BASE'/{}"' < /workspace/models.txt; then
+    touch $D/.installed; echo "=== bundle unpacked $(date -u +%FT%TZ)"
+  else
+    echo "BUNDLE FAILED, falling back to full install"; rm -rf $D /root/.local/share/uv/python
+  fi
+  rm -f $H
+fi
+
 if [ ! -f $D/.installed ]; then
   mkdir -p $D && cd $D
   curl -fsSL -o /workspace/acemusic-engine.tgz "$ENGINE_URL" || { echo "ENGINE DOWNLOAD FAILED"; exit 1; }
