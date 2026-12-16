@@ -4,7 +4,7 @@ Listens on 127.0.0.1:23900 (internal only). The PyWorker forwards each request h
   GET  /health    200 when the acemusic engine on 127.0.0.1:23765 is ready, else 503
   POST /generate  JSON {caption, lyrics?, duration?, seed?, bpm?, keyscale?, timesignature?, format?}
                   -> starts a song, waits until it is finished, returns the audio file
-                     (audio/flac by default, audio/mpeg when format == "mp3")
+                     (audio/mpeg by default; FLAC only when format == "flac", and FLAC replies over ~20 MB fail through Vast)
 Writes "ACEMUSIC ADAPTER READY" to stdout (the model log) once the engine is ready.
 """
 import json, sys, threading, time, urllib.request, urllib.error
@@ -46,7 +46,7 @@ def make_song(p):
             call(f"/api/sessions/{sid}/stop", {})
             raise TimeoutError(f"song {sid} took over 900 s")
         time.sleep(1)
-    fmt = "mp3" if p.get("format") == "mp3" else "flac"
+    fmt = "flac" if p.get("format") == "flac" else "mp3"  # FLAC (20-26 MB) does not survive the Vast reply path; MP3 default
     audio, ctype = call(f"/api/sessions/{sid}/{fmt}", timeout=120)
     return audio, ctype or ("audio/mpeg" if fmt == "mp3" else "audio/flac"), sid, time.time() - t0
 
