@@ -1,0 +1,18 @@
+# Ford Music engine worker for RunPod Serverless, BAKED: venv + engine (9.5 GB) and per-GPU warm caches in the image,
+# so a cold worker only links the cached models (RunPod cached HF repo) and starts the engine. No model weights, no secrets.
+FROM ubuntu:24.04 AS unpack
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends zstd >/dev/null
+RUN --mount=type=bind,from=bundle,source=sw.tar.zst.part-00,target=/tmp/sw.tar.zst \
+    mkdir /out && zstd -dc /tmp/sw.tar.zst | tar -xf - -C /out && rm -rf /out/workspace/fordmusic/models /out/workspace/fordmusic/songs
+
+FROM ubuntu:24.04
+RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+      python3.12 python3.12-dev python3-pip gcc libc6-dev zstd curl ca-certificates ffmpeg libsndfile1 libgomp1 >/dev/null \
+ && rm -rf /var/lib/apt/lists/* \
+ && python3 -m pip install --no-cache-dir --break-system-packages -q runpod==2.4.1
+COPY --from=unpack /out/workspace/fordmusic /workspace/fordmusic
+COPY --from=bundle warm-cache-sm86.tar.zst warm-cache-sm89.tar.zst /opt/warm/
+RUN rm -f /workspace/fordmusic/.installed && touch /workspace/fordmusic/.baked && /workspace/fordmusic/.venv/bin/python -c "import torch, vllm; print('venv ok', torch.__version__)"
+COPY start.sh handler.py /
+RUN chmod +x /start.sh
+CMD ["/start.sh"]
