@@ -86,6 +86,11 @@ class H(BaseHTTPRequestHandler):
             self.reply(500, json.dumps({"error": str(e)}).encode())
 
 
+class Server(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        print(f"client {client_address[0]} dropped the connection: {sys.exc_info()[1]!r}", flush=True)
+
+
 def announce_ready():
     while readiness() != "ready":
         time.sleep(3)
@@ -94,4 +99,4 @@ def announce_ready():
 
 if __name__ == "__main__":
     threading.Thread(target=announce_ready, daemon=True).start()
-    ThreadingHTTPServer(("127.0.0.1", 23900), H).serve_forever()
+    Server(("127.0.0.1", 23900), H).serve_forever()
